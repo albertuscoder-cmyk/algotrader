@@ -176,7 +176,9 @@ def generate_pair_metrics(  #
             continue
 
         tabular_data.append(
-            _generate_result_line(result, min_date, max_date, starting_balance, pair, risk_free_rate)
+            _generate_result_line(
+                result, min_date, max_date, starting_balance, pair, risk_free_rate
+            )
         )
 
     # Sort by total profit %:
@@ -184,7 +186,9 @@ def generate_pair_metrics(  #
 
     # Append Total
     tabular_data.append(
-        _generate_result_line(results, min_date, max_date, starting_balance, "TOTAL", risk_free_rate)
+        _generate_result_line(
+            results, min_date, max_date, starting_balance, "TOTAL", risk_free_rate
+        )
     )
 
     return tabular_data
@@ -218,7 +222,9 @@ def generate_tag_metrics(
                 continue
 
             tabular_data.append(
-                _generate_result_line(group, min_date, max_date, starting_balance, tags, risk_free_rate)
+                _generate_result_line(
+                    group, min_date, max_date, starting_balance, tags, risk_free_rate
+                )
             )
 
         # Sort by total profit %:
@@ -226,7 +232,9 @@ def generate_tag_metrics(
 
         # Append Total
         tabular_data.append(
-            _generate_result_line(results, min_date, max_date, starting_balance, "TOTAL", risk_free_rate)
+            _generate_result_line(
+                results, min_date, max_date, starting_balance, "TOTAL", risk_free_rate
+            )
         )
         return tabular_data
     else:
@@ -551,7 +559,7 @@ def generate_strategy_stats(
 
     # Calculate Alpha and Beta if market data is available
     alpha, beta = (0.0, 0.0)
-    if "processed_data" in content and content["processed_data"]:
+    if content.get("processed_data"):
         try:
             alpha, beta = calculate_alpha_beta(
                 results,

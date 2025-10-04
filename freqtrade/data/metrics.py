@@ -529,7 +529,7 @@ def calculate_alpha_beta(
     else:
         beta = covariance / market_variance
 
-    # Calculate Alpha using CAPM: R_s - (R_f + β × (R_m - R_f))
+    # Calculate Alpha using CAPM: R_s - (R_f + beta * (R_m - R_f))
     days_period = (max_date - min_date).days
     if days_period == 0:
         return 0.0, beta
@@ -590,9 +590,7 @@ def _calculate_market_daily_returns(
         return pd.Series(dtype=float)
 
     # Use existing function to combine dataframes with mean
-    df_combined = combined_dataframes_with_rel_mean(
-        market_data, min_date, max_date, column="close"
-    )
+    df_combined = combined_dataframes_with_rel_mean(market_data, min_date, max_date, column="close")
 
     # Calculate daily returns from the mean close price
     # Use the 'mean' column which represents average price across all pairs

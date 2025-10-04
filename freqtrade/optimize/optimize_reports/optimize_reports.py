@@ -8,6 +8,7 @@ from pandas import DataFrame, Series, concat, to_datetime
 
 from freqtrade.constants import BACKTEST_BREAKDOWNS, DATETIME_PRINT_FORMAT
 from freqtrade.data.metrics import (
+    calculate_alpha_beta,
     calculate_cagr,
     calculate_calmar,
     calculate_csum,
@@ -79,6 +80,7 @@ def _generate_result_line(
     max_date: datetime,
     starting_balance: float,
     first_column: str | list[str],
+    risk_free_rate: float = 0.0,
 ) -> dict:
     """
     Generate one result dict, with "first_column" as key.
@@ -128,8 +130,8 @@ def _generate_result_line(
         "cagr": calculate_cagr(backtest_days, starting_balance, final_balance),
         "expectancy": expectancy,
         "expectancy_ratio": expectancy_ratio,
-        "sortino": calculate_sortino(result, min_date, max_date, starting_balance),
-        "sharpe": calculate_sharpe(result, min_date, max_date, starting_balance),
+        "sortino": calculate_sortino(result, min_date, max_date, starting_balance, risk_free_rate),
+        "sharpe": calculate_sharpe(result, min_date, max_date, starting_balance, risk_free_rate),
         "calmar": calculate_calmar(result, min_date, max_date, starting_balance),
         "sqn": calculate_sqn(result, starting_balance),
         "profit_factor": profit_factor,
@@ -153,6 +155,7 @@ def generate_pair_metrics(  #
     min_date: datetime,
     max_date: datetime,
     skip_nan: bool = False,
+    risk_free_rate: float = 0.0,
 ) -> list[dict]:
     """
     Generates and returns a list  for the given backtest data and the results dataframe
@@ -161,6 +164,7 @@ def generate_pair_metrics(  #
     :param starting_balance: Starting balance
     :param results: Dataframe containing the backtest results
     :param skip_nan: Print "left open" open trades
+    :param risk_free_rate: Annual risk-free rate for Sharpe/Sortino calculations
     :return: List of Dicts containing the metrics per pair
     """
 
@@ -172,7 +176,7 @@ def generate_pair_metrics(  #
             continue
 
         tabular_data.append(
-            _generate_result_line(result, min_date, max_date, starting_balance, pair)
+            _generate_result_line(result, min_date, max_date, starting_balance, pair, risk_free_rate)
         )
 
     # Sort by total profit %:
@@ -180,7 +184,7 @@ def generate_pair_metrics(  #
 
     # Append Total
     tabular_data.append(
-        _generate_result_line(results, min_date, max_date, starting_balance, "TOTAL")
+        _generate_result_line(results, min_date, max_date, starting_balance, "TOTAL", risk_free_rate)
     )
 
     return tabular_data
@@ -193,12 +197,14 @@ def generate_tag_metrics(
     min_date: datetime,
     max_date: datetime,
     skip_nan: bool = False,
+    risk_free_rate: float = 0.0,
 ) -> list[dict]:
     """
     Generates and returns a list of metrics for the given tag trades and the results dataframe
     :param starting_balance: Starting balance
     :param results: Dataframe containing the backtest results
     :param skip_nan: Print "left open" open trades
+    :param risk_free_rate: Annual risk-free rate for Sharpe/Sortino calculations
     :return: List of Dicts containing the metrics per pair
     """
 
@@ -212,7 +218,7 @@ def generate_tag_metrics(
                 continue
 
             tabular_data.append(
-                _generate_result_line(group, min_date, max_date, starting_balance, tags)
+                _generate_result_line(group, min_date, max_date, starting_balance, tags, risk_free_rate)
             )
 
         # Sort by total profit %:
@@ -220,7 +226,7 @@ def generate_tag_metrics(
 
         # Append Total
         tabular_data.append(
-            _generate_result_line(results, min_date, max_date, starting_balance, "TOTAL")
+            _generate_result_line(results, min_date, max_date, starting_balance, "TOTAL", risk_free_rate)
         )
         return tabular_data
     else:
@@ -461,6 +467,7 @@ def generate_strategy_stats(
     max_open_trades = min(config["max_open_trades"], len(pairlist))
     start_balance = get_dry_run_wallet(config)
     stake_currency = config["stake_currency"]
+    risk_free_rate = config.get("risk_free_rate", 0.0)
 
     pair_results = generate_pair_metrics(
         pairlist,
@@ -470,6 +477,7 @@ def generate_strategy_stats(
         min_date=min_date,
         max_date=max_date,
         skip_nan=False,
+        risk_free_rate=risk_free_rate,
     )
 
     enter_tag_stats = generate_tag_metrics(
@@ -479,6 +487,7 @@ def generate_strategy_stats(
         min_date=min_date,
         max_date=max_date,
         skip_nan=False,
+        risk_free_rate=risk_free_rate,
     )
     exit_reason_stats = generate_tag_metrics(
         "exit_reason",
@@ -487,6 +496,7 @@ def generate_strategy_stats(
         min_date=min_date,
         max_date=max_date,
         skip_nan=False,
+        risk_free_rate=risk_free_rate,
     )
     mix_tag_stats = generate_tag_metrics(
         ["enter_tag", "exit_reason"],
@@ -495,6 +505,7 @@ def generate_strategy_stats(
         min_date=min_date,
         max_date=max_date,
         skip_nan=False,
+        risk_free_rate=risk_free_rate,
     )
     left_open_results = generate_pair_metrics(
         pairlist,
@@ -504,6 +515,7 @@ def generate_strategy_stats(
         min_date=min_date,
         max_date=max_date,
         skip_nan=True,
+        risk_free_rate=risk_free_rate,
     )
 
     daily_stats = generate_daily_stats(results)
@@ -536,6 +548,23 @@ def generate_strategy_stats(
     expectancy, expectancy_ratio = calculate_expectancy(results)
     backtest_days = (max_date - min_date).days or 1
     trades_dict = results.to_dict(orient="records")
+
+    # Calculate Alpha and Beta if market data is available
+    alpha, beta = (0.0, 0.0)
+    if "processed_data" in content and content["processed_data"]:
+        try:
+            alpha, beta = calculate_alpha_beta(
+                results,
+                content["processed_data"],
+                min_date,
+                max_date,
+                start_balance,
+                risk_free_rate=risk_free_rate,
+            )
+        except (ValueError, KeyError) as e:
+            logger.warning(f"Failed to calculate alpha/beta: {e}")
+            alpha, beta = 0.0, 0.0
+
     strat_stats = {
         "trades": trades_dict,
         "locks": [lock.to_json() for lock in content["locks"]],
@@ -562,10 +591,12 @@ def generate_strategy_stats(
         "cagr": calculate_cagr(backtest_days, start_balance, content["final_balance"]),
         "expectancy": expectancy,
         "expectancy_ratio": expectancy_ratio,
-        "sortino": calculate_sortino(results, min_date, max_date, start_balance),
-        "sharpe": calculate_sharpe(results, min_date, max_date, start_balance),
+        "sortino": calculate_sortino(results, min_date, max_date, start_balance, risk_free_rate),
+        "sharpe": calculate_sharpe(results, min_date, max_date, start_balance, risk_free_rate),
         "calmar": calculate_calmar(results, min_date, max_date, start_balance),
         "sqn": calculate_sqn(results, start_balance),
+        "alpha": alpha,
+        "beta": beta,
         "profit_factor": profit_factor,
         "backtest_start": min_date.strftime(DATETIME_PRINT_FORMAT),
         "backtest_start_ts": int(min_date.timestamp() * 1000),

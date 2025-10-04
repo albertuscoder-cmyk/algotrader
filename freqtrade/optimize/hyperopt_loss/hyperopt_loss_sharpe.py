@@ -34,6 +34,12 @@ class SharpeHyperOptLoss(IHyperOptLoss):
 
         Uses Sharpe Ratio calculation.
         """
-        sharp_ratio = calculate_sharpe(results, min_date, max_date, starting_balance)
+        # Extract risk_free_rate from config if available
+        config = kwargs.get("config", {})
+        risk_free_rate = config.get("risk_free_rate", 0.0)
+
+        sharp_ratio = calculate_sharpe(
+            results, min_date, max_date, starting_balance, risk_free_rate
+        )
         # print(expected_returns_mean, up_stdev, sharp_ratio)
         return -sharp_ratio

@@ -318,12 +318,24 @@ def calculate_expectancy(trades: pd.DataFrame) -> tuple[float, float]:
 
 
 def calculate_sortino(
-    trades: pd.DataFrame, min_date: datetime, max_date: datetime, starting_balance: float
+    trades: pd.DataFrame,
+    min_date: datetime,
+    max_date: datetime,
+    starting_balance: float,
+    risk_free_rate: float = 0.0,
 ) -> float:
     """
-    Calculate sortino
+    Calculate Sortino ratio.
+
+    Sortino ratio measures risk-adjusted returns using only downside deviation,
+    comparing excess returns over the risk-free rate to downside volatility.
+
     :param trades: DataFrame containing trades (requires columns profit_abs)
-    :return: sortino
+    :param min_date: Start date for calculation
+    :param max_date: End date for calculation
+    :param starting_balance: Starting balance for normalization
+    :param risk_free_rate: Annual risk-free rate (default: 0.0)
+    :return: Annualized Sortino ratio
     """
     if (len(trades) == 0) or (min_date is None) or (max_date is None) or (min_date == max_date):
         return 0
@@ -331,27 +343,47 @@ def calculate_sortino(
     total_profit = trades["profit_abs"] / starting_balance
     days_period = max(1, (max_date - min_date).days)
 
+    # Calculate daily expected returns
     expected_returns_mean = total_profit.sum() / days_period
 
+    # Convert annual risk-free rate to daily rate
+    daily_risk_free_rate = risk_free_rate / 365
+
+    # Subtract risk-free rate from returns (excess returns)
+    excess_returns = expected_returns_mean - daily_risk_free_rate
+
+    # Calculate downside deviation (only negative returns)
     down_stdev = np.std(trades.loc[trades["profit_abs"] < 0, "profit_abs"] / starting_balance)
 
     if down_stdev != 0 and not np.isnan(down_stdev):
-        sortino_ratio = expected_returns_mean / down_stdev * np.sqrt(365)
+        # Annualize: multiply by sqrt(365)
+        sortino_ratio = (excess_returns / down_stdev) * np.sqrt(365)
     else:
         # Define high (negative) sortino ratio to be clear that this is NOT optimal.
         sortino_ratio = -100
 
-    # print(expected_returns_mean, down_stdev, sortino_ratio)
     return sortino_ratio
 
 
 def calculate_sharpe(
-    trades: pd.DataFrame, min_date: datetime, max_date: datetime, starting_balance: float
+    trades: pd.DataFrame,
+    min_date: datetime,
+    max_date: datetime,
+    starting_balance: float,
+    risk_free_rate: float = 0.0,
 ) -> float:
     """
-    Calculate sharpe
+    Calculate Sharpe ratio.
+
+    Sharpe ratio measures risk-adjusted returns by comparing the excess return
+    over the risk-free rate to the volatility of returns.
+
     :param trades: DataFrame containing trades (requires column profit_abs)
-    :return: sharpe
+    :param min_date: Start date for calculation
+    :param max_date: End date for calculation
+    :param starting_balance: Starting balance for normalization
+    :param risk_free_rate: Annual risk-free rate (default: 0.0)
+    :return: Annualized Sharpe ratio
     """
     if (len(trades) == 0) or (min_date is None) or (max_date is None) or (min_date == max_date):
         return 0
@@ -359,17 +391,26 @@ def calculate_sharpe(
     total_profit = trades["profit_abs"] / starting_balance
     days_period = max(1, (max_date - min_date).days)
 
+    # Calculate daily expected returns
     expected_returns_mean = total_profit.sum() / days_period
+
+    # Convert annual risk-free rate to daily rate
+    daily_risk_free_rate = risk_free_rate / 365
+
+    # Subtract risk-free rate from returns (excess returns)
+    excess_returns = expected_returns_mean - daily_risk_free_rate
+
+    # Calculate standard deviation of returns
     up_stdev = np.std(total_profit)
 
     if up_stdev != 0:
-        sharp_ratio = expected_returns_mean / up_stdev * np.sqrt(365)
+        # Annualize: multiply by sqrt(365)
+        sharpe_ratio = (excess_returns / up_stdev) * np.sqrt(365)
     else:
         # Define high (negative) sharpe ratio to be clear that this is NOT optimal.
-        sharp_ratio = -100
+        sharpe_ratio = -100
 
-    # print(expected_returns_mean, up_stdev, sharp_ratio)
-    return sharp_ratio
+    return sharpe_ratio
 
 
 def calculate_calmar(
@@ -436,3 +477,126 @@ def calculate_sqn(trades: pd.DataFrame, starting_balance: float) -> float:
         sqn = -100.0
 
     return round(sqn, 4)
+
+
+def calculate_alpha_beta(
+    trades: pd.DataFrame,
+    market_data: dict[str, pd.DataFrame],
+    min_date: datetime,
+    max_date: datetime,
+    starting_balance: float,
+    risk_free_rate: float = 0.0,
+) -> tuple[float, float]:
+    """
+    Calculate Alpha and Beta relative to market benchmark.
+
+    Alpha measures the excess return of the strategy over what the market's
+    risk-adjusted return would predict (CAPM model).
+    Beta measures the strategy's sensitivity to market movements.
+
+    :param trades: DataFrame containing trades (requires columns close_date and profit_abs)
+    :param market_data: Dict of DataFrames with OHLCV data for each pair (benchmark)
+    :param min_date: Start date for calculation
+    :param max_date: End date for calculation
+    :param starting_balance: Starting balance for normalization
+    :param risk_free_rate: Annual risk-free rate (default: 0.0)
+    :return: Tuple (alpha, beta) where:
+             - alpha is annualized excess return (float)
+             - beta is market sensitivity coefficient (float)
+    """
+    if len(trades) == 0 or not market_data or min_date >= max_date:
+        return 0.0, 0.0
+
+    # Calculate daily returns for strategy
+    strategy_returns = _calculate_daily_returns(trades, min_date, max_date, starting_balance)
+
+    # Calculate daily returns for market benchmark
+    market_returns = _calculate_market_daily_returns(market_data, min_date, max_date)
+
+    # Align the two series on dates and remove NaN values
+    aligned = pd.DataFrame({"strategy": strategy_returns, "market": market_returns}).dropna()
+
+    if len(aligned) < 2:
+        # Not enough data points for meaningful calculation
+        return 0.0, 0.0
+
+    # Calculate Beta: Cov(strategy, market) / Var(market)
+    covariance = np.cov(aligned["strategy"], aligned["market"])[0, 1]
+    market_variance = np.var(aligned["market"], ddof=1)
+
+    if market_variance == 0 or np.isnan(market_variance) or math.isinf(market_variance):
+        beta = 0.0
+    else:
+        beta = covariance / market_variance
+
+    # Calculate Alpha using CAPM: R_s - (R_f + β × (R_m - R_f))
+    days_period = (max_date - min_date).days
+    if days_period == 0:
+        return 0.0, beta
+
+    # Annualize returns (multiply by 365)
+    strategy_return_ann = aligned["strategy"].mean() * 365
+    market_return_ann = aligned["market"].mean() * 365
+
+    # Alpha = Strategy Return - Expected Return (from CAPM)
+    expected_return = risk_free_rate + beta * (market_return_ann - risk_free_rate)
+    alpha = strategy_return_ann - expected_return
+
+    return alpha, beta
+
+
+def _calculate_daily_returns(
+    trades: pd.DataFrame, min_date: datetime, max_date: datetime, starting_balance: float
+) -> pd.Series:
+    """
+    Calculate daily returns from trades.
+
+    :param trades: DataFrame containing trades with close_date and profit_abs
+    :param min_date: Start date
+    :param max_date: End date
+    :param starting_balance: Starting balance for normalization
+    :return: Series with date index and daily returns (as ratio)
+    """
+    trades_copy = trades.copy()
+    trades_copy["close_date"] = pd.to_datetime(trades_copy["close_date"])
+
+    # Group by date and sum profits
+    daily_profits = trades_copy.resample("D", on="close_date")["profit_abs"].sum()
+
+    # Create full date range
+    date_range = pd.date_range(start=min_date, end=max_date, freq="D")
+    daily_returns = pd.Series(0.0, index=date_range)
+
+    # Fill in actual profits (normalized by starting balance)
+    for date, profit in daily_profits.items():
+        if date in daily_returns.index and starting_balance > 0:
+            daily_returns[date] = profit / starting_balance
+
+    return daily_returns
+
+
+def _calculate_market_daily_returns(
+    market_data: dict[str, pd.DataFrame], min_date: datetime, max_date: datetime
+) -> pd.Series:
+    """
+    Calculate daily returns for the market benchmark (mean of all pairs).
+
+    :param market_data: Dict of DataFrames with OHLCV data for each pair
+    :param min_date: Start date
+    :param max_date: End date
+    :return: Series with date index and daily market returns
+    """
+    if not market_data:
+        return pd.Series(dtype=float)
+
+    # Use existing function to combine dataframes with mean
+    df_combined = combined_dataframes_with_rel_mean(
+        market_data, min_date, max_date, column="close"
+    )
+
+    # Calculate daily returns from the mean close price
+    # Use the 'mean' column which represents average price across all pairs
+    market_prices = df_combined["mean"]
+    market_returns = market_prices.pct_change().fillna(0)
+
+    return market_returns

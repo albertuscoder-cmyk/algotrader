@@ -34,6 +34,12 @@ class SortinoHyperOptLoss(IHyperOptLoss):
 
         Uses Sortino Ratio calculation.
         """
-        sortino_ratio = calculate_sortino(results, min_date, max_date, starting_balance)
+        # Extract risk_free_rate from config if available
+        config = kwargs.get("config", {})
+        risk_free_rate = config.get("risk_free_rate", 0.0)
+
+        sortino_ratio = calculate_sortino(
+            results, min_date, max_date, starting_balance, risk_free_rate
+        )
         # print(expected_returns_mean, down_stdev, sortino_ratio)
         return -sortino_ratio

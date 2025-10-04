@@ -96,6 +96,17 @@ CONF_SCHEMA = {
             "patternProperties": {r"^[a-zA-Z0-9]+$": {"type": "number"}},
             "additionalProperties": False,
         },
+        "risk_free_rate": {
+            "description": (
+                "Annual risk-free rate for Sharpe/Sortino/Alpha calculations. "
+                "Used in risk-adjusted metrics to represent the baseline return. "
+                "Defaults to 0.0 (appropriate for cryptocurrency markets)."
+            ),
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 1.0,
+            "default": 0.0,
+        },
         "cancel_open_orders_on_exit": {
             "description": "Cancel open orders when exiting.",
             "type": "boolean",

@@ -457,14 +457,11 @@ Alpha, Sharpe, and Sortino calculations use a risk-free rate as a baseline. This
 
 ```json
 {
-    "risk_free_rate": 0.02  // 2% annual risk-free rate
+    "risk_free_rate": 0.04  // 4% yield of US 3-month treasury bills
 }
 ```
 
-This is optional and rarely needed for crypto backtesting, but can be useful for comparison with traditional financial markets or to model opportunity cost (e.g., stablecoin lending yields).
-
-!!! Note
-    Alpha and Beta require historical market data for all pairs in your pairlist. They will show as "N/A" if this data is unavailable. The calculations use the Capital Asset Pricing Model (CAPM) formula.
+This is optional, but can be useful for comparison with traditional financial markets or to model opportunity cost (e.g., stablecoin lending yields).
 
 ### Daily / Weekly / Monthly / Yearly breakdown
 

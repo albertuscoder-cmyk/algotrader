@@ -26,6 +26,7 @@ class SharpeHyperOptLoss(IHyperOptLoss):
         min_date: datetime,
         max_date: datetime,
         starting_balance: float,
+        config: dict,
         *args,
         **kwargs,
     ) -> float:
@@ -34,8 +35,6 @@ class SharpeHyperOptLoss(IHyperOptLoss):
 
         Uses Sharpe Ratio calculation.
         """
-        # Extract risk_free_rate from config if available
-        config = kwargs.get("config", {})
         risk_free_rate = config.get("risk_free_rate", 0.0)
 
         sharp_ratio = calculate_sharpe(

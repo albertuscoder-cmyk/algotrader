@@ -343,23 +343,15 @@ def calculate_sortino(
     total_profit = trades["profit_abs"] / starting_balance
     days_period = max(1, (max_date - min_date).days)
 
-    # Calculate daily expected returns
     expected_returns_mean = total_profit.sum() / days_period
-
-    # Convert annual risk-free rate to daily rate
     daily_risk_free_rate = risk_free_rate / 365
-
-    # Subtract risk-free rate from returns (excess returns)
     excess_returns = expected_returns_mean - daily_risk_free_rate
 
-    # Calculate downside deviation (only negative returns)
     down_stdev = np.std(trades.loc[trades["profit_abs"] < 0, "profit_abs"] / starting_balance)
 
     if down_stdev != 0 and not np.isnan(down_stdev):
-        # Annualize: multiply by sqrt(365)
         sortino_ratio = (excess_returns / down_stdev) * np.sqrt(365)
     else:
-        # Define high (negative) sortino ratio to be clear that this is NOT optimal.
         sortino_ratio = -100
 
     return sortino_ratio
@@ -391,23 +383,15 @@ def calculate_sharpe(
     total_profit = trades["profit_abs"] / starting_balance
     days_period = max(1, (max_date - min_date).days)
 
-    # Calculate daily expected returns
     expected_returns_mean = total_profit.sum() / days_period
-
-    # Convert annual risk-free rate to daily rate
     daily_risk_free_rate = risk_free_rate / 365
-
-    # Subtract risk-free rate from returns (excess returns)
     excess_returns = expected_returns_mean - daily_risk_free_rate
 
-    # Calculate standard deviation of returns
     up_stdev = np.std(total_profit)
 
     if up_stdev != 0:
-        # Annualize: multiply by sqrt(365)
         sharpe_ratio = (excess_returns / up_stdev) * np.sqrt(365)
     else:
-        # Define high (negative) sharpe ratio to be clear that this is NOT optimal.
         sharpe_ratio = -100
 
     return sharpe_ratio
@@ -507,13 +491,9 @@ def calculate_alpha_beta(
     if len(trades) == 0 or not market_data or min_date >= max_date:
         return 0.0, 0.0
 
-    # Calculate daily returns for strategy
     strategy_returns = _calculate_daily_returns(trades, min_date, max_date, starting_balance)
-
-    # Calculate daily returns for market benchmark
     market_returns = _calculate_market_daily_returns(market_data, min_date, max_date)
 
-    # Align the two series on dates and remove NaN values
     aligned = pd.DataFrame({"strategy": strategy_returns, "market": market_returns}).dropna()
 
     if len(aligned) < 2:
@@ -534,7 +514,6 @@ def calculate_alpha_beta(
     if days_period == 0:
         return 0.0, beta
 
-    # Annualize returns (multiply by 365)
     strategy_return_ann = aligned["strategy"].mean() * 365
     market_return_ann = aligned["market"].mean() * 365
 
@@ -560,14 +539,11 @@ def _calculate_daily_returns(
     trades_copy = trades.copy()
     trades_copy["close_date"] = pd.to_datetime(trades_copy["close_date"])
 
-    # Group by date and sum profits
     daily_profits = trades_copy.resample("D", on="close_date")["profit_abs"].sum()
 
-    # Create full date range
     date_range = pd.date_range(start=min_date, end=max_date, freq="D")
     daily_returns = pd.Series(0.0, index=date_range)
 
-    # Fill in actual profits (normalized by starting balance)
     for date, profit in daily_profits.items():
         if date in daily_returns.index and starting_balance > 0:
             daily_returns[date] = profit / starting_balance
@@ -589,11 +565,8 @@ def _calculate_market_daily_returns(
     if not market_data:
         return pd.Series(dtype=float)
 
-    # Use existing function to combine dataframes with mean
     df_combined = combined_dataframes_with_rel_mean(market_data, min_date, max_date, column="close")
 
-    # Calculate daily returns from the mean close price
-    # Use the 'mean' column which represents average price across all pairs
     market_prices = df_combined["mean"]
     market_returns = market_prices.pct_change().fillna(0)
 

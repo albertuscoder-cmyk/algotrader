@@ -453,15 +453,13 @@ This means:
 
 **Risk-Free Rate**:
 
-Alpha, Sharpe, and Sortino calculations use a risk-free rate as a baseline. This represents the return you could get from a "risk-free" investment. In cryptocurrency markets, there's no true risk-free asset, so this defaults to 0.0%. You can configure it in your config:
+Alpha, Sharpe, and Sortino calculations use a risk-free rate as a baseline. This represents the return you could get from a "risk-free" investment. The default is 0.0%. If you wish to compare your strategy's risk-adjusted performance against strategies in other asset classes, you may need to adjust the risk-free rate to ensure these metrics reflect an apples to apples comparison. You can configure it in your config as follows:
 
 ```json
 {
     "risk_free_rate": 0.04  // 4% yield of US 3-month treasury bills
 }
 ```
-
-This is optional, but can be useful for comparison with traditional financial markets or to model opportunity cost (e.g., stablecoin lending yields).
 
 ### Daily / Weekly / Monthly / Yearly breakdown
 

@@ -9,6 +9,7 @@ from datetime import datetime
 
 from pandas import DataFrame
 
+from freqtrade.constants import Config
 from freqtrade.data.metrics import calculate_sharpe
 from freqtrade.optimize.hyperopt import IHyperOptLoss
 
@@ -26,7 +27,7 @@ class SharpeHyperOptLoss(IHyperOptLoss):
         min_date: datetime,
         max_date: datetime,
         starting_balance: float,
-        config: dict,
+        config: Config,
         *args,
         **kwargs,
     ) -> float:

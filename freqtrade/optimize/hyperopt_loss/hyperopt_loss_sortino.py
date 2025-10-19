@@ -9,6 +9,7 @@ from datetime import datetime
 
 from pandas import DataFrame
 
+from freqtrade.constants import Config
 from freqtrade.data.metrics import calculate_sortino
 from freqtrade.optimize.hyperopt import IHyperOptLoss
 
@@ -26,6 +27,7 @@ class SortinoHyperOptLoss(IHyperOptLoss):
         min_date: datetime,
         max_date: datetime,
         starting_balance: float,
+        config: Config,
         *args,
         **kwargs,
     ) -> float:
@@ -34,6 +36,10 @@ class SortinoHyperOptLoss(IHyperOptLoss):
 
         Uses Sortino Ratio calculation.
         """
-        sortino_ratio = calculate_sortino(results, min_date, max_date, starting_balance)
+        risk_free_rate = config.get("risk_free_rate", 0.0)
+
+        sortino_ratio = calculate_sortino(
+            results, min_date, max_date, starting_balance, risk_free_rate
+        )
         # print(expected_returns_mean, down_stdev, sortino_ratio)
         return -sortino_ratio
